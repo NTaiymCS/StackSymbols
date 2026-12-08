@@ -1,0 +1,20 @@
+name: Build Stack Symbols
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile
+        run: gcc -x c -std=c11 -Wall -Wextra -pedantic ntaiym4proj2.c.c -o stack-symbols
+      - name: Smoke test
+        run: |
+          printf '([])\n([)]\nq\n' | ./stack-symbols > output.txt
+          grep -q 'Expression is balanced' output.txt
+          grep -q 'expecting ]' output.txt
