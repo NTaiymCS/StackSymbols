@@ -1,240 +1,162 @@
-// a program that reads symbols from data and pushes it into a stack. Program determines if there is a matching symbol 
-// that belongs to it and if not reports 1 of 3 errors, 1: missing opening symbol 2: expected a different closing symbol 3: missing a closing symbol
-// 
-
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#define TRUE  1
-#define FALSE 0
 
-int DebugMode;
+#define INPUT_SIZE 301
 
+typedef struct {
+    char *items;
+    size_t capacity;
+    size_t top;
+} Stack;
 
-// struct for the stack - handles the array, size of the array and the last element
-struct my_stack{
-    
-    char* array;  // pointer to the dynamic array that actually holds the stack
-    int size;  // the integer variable specifying the current size of the dynamic array 
-    int end; // the integer variable specifying the top of the stack 
-    
-};
+static int stack_init(Stack *stack) {
+    stack->capacity = 8;
+    stack->top = 0;
+    stack->items = malloc(stack->capacity * sizeof(*stack->items));
 
-// this fuction initializes the array using Stack
-void init(struct my_stack* myStack){ 
-    myStack->array = (char*)malloc(2 * sizeof(char));
-    myStack->size = 2;
-    myStack->end = 0;
+    return stack->items != NULL;
 }
 
-
-// Function used to check if the stack will be empty.
-int is_empty(struct my_stack* myStack)
-{
-    if (myStack->end == 0)
-        return 1;
-    else
-        return 0;
+static int stack_is_empty(const Stack *stack) {
+    return stack->top == 0;
 }
 
-// Function that will pushand or add any element into the stack.
-void push(struct my_stack* myStack, char elem)
-{
-    myStack->array[myStack->end] = elem;
-    myStack->end++;
+static int stack_push(Stack *stack, char value) {
+    if (stack->top == stack->capacity) {
+        size_t new_capacity = stack->capacity * 2;
+        char *new_items = realloc(stack->items, new_capacity * sizeof(*new_items));
 
-    if (myStack->end == myStack->size) // if stack array is full than grow the size
-    {
-        char* newArr = (char*)malloc((myStack->size * 2) * sizeof(char));
-        int i = 0;
-        while (i < myStack->size){
-            newArr[i] = myStack->array[i];
-            i++;
+        if (new_items == NULL) {
+            return 0;
         }
-        myStack->array = newArr;
-        myStack->size = 2 * myStack->size;
 
+        stack->items = new_items;
+        stack->capacity = new_capacity;
+    }
+
+    stack->items[stack->top++] = value;
+    return 1;
+}
+
+static char stack_peek(const Stack *stack) {
+    return stack->items[stack->top - 1];
+}
+
+static void stack_pop(Stack *stack) {
+    if (!stack_is_empty(stack)) {
+        stack->top--;
     }
 }
 
-// Function that will pop and or remove an element off the stack.
-void pop(struct my_stack* myStack)
-{
-    myStack->end--;
+static void stack_clear(Stack *stack) {
+    stack->top = 0;
 }
 
-// returns top element of struct
-char top(struct my_stack* myStack)
-{
-    return myStack->array[myStack->end - 1];
+static void print_indent(size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        putchar(' ');
+    }
 }
 
-
-// Function that will access / return the top elemnt of the stack after it has been already called.
-void clear(struct my_stack* myStack)
-{
-    myStack->array = (char*)malloc(2 * sizeof(char));
-    myStack->size = 2;
-    myStack->end = 0;
+static char matching_opening(char closing) {
+    switch (closing) {
+        case ')': return '(';
+        case '}': return '{';
+        case ']': return '[';
+        case '>': return '<';
+        default: return '\0';
+    }
 }
 
-int main (int argc, char** argv)
-{
- char input[301];
- struct my_stack myStack;
- 
- myStack.size = -1;
- myStack.end = -1;
- 
- init(&myStack);
- 
+static char matching_closing(char opening) {
+    switch (opening) {
+        case '(': return ')';
+        case '{': return '}';
+        case '[': return ']';
+        case '<': return '>';
+        default: return '\0';
+    }
+}
 
- /* check for command line argument of -d */
- DebugMode = FALSE;
- 
- // debugging 
- int i, j, k, q;
- for (i = 0; i < argc; i++)
-    if ( strcmp (argv[i], "-d") == 0)
-       DebugMode = TRUE;
+static int is_opening(char value) {
+    return value == '(' || value == '{' || value == '[' || value == '<';
+}
 
- /* set up an infinite loop */
- while (1)
- {
-    /* get line of input from standard input */
-    printf ("\nEnter input to check or q to quit\n");
-    fgets(input, 300, stdin);
-    int count = 0;
-    
-   /* remove the newline character from the input */
-   int i = 0;
-   while (input[i] != '\n' && input[i] != '\0')
-   {
-      i++;
-   }
-   input[i] = '\0';
+static int is_closing(char value) {
+    return value == ')' || value == '}' || value == ']' || value == '>';
+}
 
-   /* check if user enter q or Q to quit program */
-   if ( (strcmp (input, "q") == 0) || (strcmp (input, "Q") == 0) )
-     break;
- 
-   printf ("%s\n", input);
-    
-    i = 0;
-        int val = 1;
-        
-        while (input[i] != '\0')
-        {
-            if (input[i] == '(' || input[i] == '{' || input[i] == '[' || input[i] == '<')
-            {
-                push(&myStack, input[i]); // pushing symbols into the stack
+static void check_expression(const char *input, Stack *stack) {
+    size_t position = 0;
+    int valid = 1;
+
+    stack_clear(stack);
+
+    while (input[position] != '\0') {
+        char current = input[position];
+
+        if (is_opening(current)) {
+            if (!stack_push(stack, current)) {
+                fprintf(stderr, "Could not grow the stack.\n");
+                return;
+            }
+        } else if (is_closing(current)) {
+            if (stack_is_empty(stack)) {
+                print_indent(position);
+                printf("^ missing %c\n", matching_opening(current));
+                valid = 0;
+                break;
             }
 
-            else if (input[i] == ')' || input[i] == '}' || input[i] == ']' || input[i] == '>')
-            {
-                if (is_empty(&myStack))
-                {
-                    char key;
-                    if (')' == input[i]) {
-                        key = '(';
-                    }
-                    else if ('}' == input[i]) {
-                        key = '{';
-                    }
-                    else if (']' == input[i]) {
-                        key = '[';
-                    }
-                    else if ('>' == input[i]) {
-                        key = '<';
-                    }
-                    
-                    int j = 0;
-                    while (j < count) {
-                        printf(" ");
-                        j++;
-                    }
-                    printf("^ missing %c\n", key);  // error 1 for missing opening key
-                    
-                    val = 0;
-                    break;
-                }
-                // pops the opening key from the stack
-                if (input[i] == ')' && top(&myStack) == '('){
-                    pop(&myStack);
-                }
-                else if (input[i] == '}' && top(&myStack) == '{') {
-                    pop(&myStack);
-                }
-                    
-                else if (input[i] == ']' && top(&myStack) == '[') {
-                    pop(&myStack);
-                }
-                else if (input[i] == '>' && top(&myStack) == '<'){
-                    pop(&myStack);
-                }
-                
-                else { // verifies the top of the stack contains the matching symbol 
-                    char symbol;
-                    if ('(' == top(&myStack)) {
-                        symbol = ')';
-                    }
-                    else if ('{' == top(&myStack)) {
-                        symbol = '}';
-                    }
-                        
-                    else if ('[' == top(&myStack)) {
-                        symbol = ']';
-                    }
-                        
-                    else if ('<' == top(&myStack)) {
-                        symbol = '>';
-                    }
-                        
-                    for (int k = 0; k < count; k++) {
-                        printf(" ");
-                    }
-                    printf("^ expecting %c\n", symbol);  // error 2: expecting a different closing symbol
-                    
-                    j = 0;
-                    break;
-                }
+            if (stack_peek(stack) != matching_opening(current)) {
+                print_indent(position);
+                printf("^ expecting %c\n", matching_closing(stack_peek(stack)));
+                valid = 0;
+                break;
             }
 
-            i++;
-
-            count++;
-
-        }
-        // verifies that the stack is empty
-        if (is_empty(&myStack) && val) {
-            printf("Expression is balanced\n");
-        }
-        else if (!is_empty(&myStack) && val) {
-            char elem;
-            if (top(&myStack) == '(') {
-                elem = ')';
-            }
-            else if (top(&myStack) == '{') {
-                elem = '}';
-            }
-            else if (top(&myStack) == '[') {
-                elem = ']';
-            }
-            else if (top(&myStack) == '<') {
-                elem = '>';
-            }
-            for (int k = 0; k < count; k++) {
-                printf(" ");
-            }
-            printf("^ missing %c\n", elem); // error 3: missing a closing symbol
+            stack_pop(stack);
         }
 
-        clear(&myStack); // clears stack so its ready to be used again
-   /* run the algorithm to determine is input is balanced */
+        position++;
+    }
 
- }
+    if (valid && stack_is_empty(stack)) {
+        printf("Expression is balanced\n");
+    } else if (valid) {
+        print_indent(strlen(input));
+        printf("^ missing %c\n", matching_closing(stack_peek(stack)));
+    }
+}
 
- printf ("\nGoodbye\n");
- return 0;
+int main(void) {
+    char input[INPUT_SIZE];
+    Stack stack;
+
+    if (!stack_init(&stack)) {
+        fprintf(stderr, "Could not initialize the stack.\n");
+        return EXIT_FAILURE;
+    }
+
+    while (1) {
+        printf("\nEnter input to check or q to quit\n");
+
+        if (fgets(input, sizeof(input), stdin) == NULL) {
+            break;
+        }
+
+        input[strcspn(input, "\n")] = '\0';
+
+        if (strcmp(input, "q") == 0 || strcmp(input, "Q") == 0) {
+            break;
+        }
+
+        printf("%s\n", input);
+        check_expression(input, &stack);
+    }
+
+    free(stack.items);
+    printf("\nGoodbye\n");
+    return EXIT_SUCCESS;
 }
